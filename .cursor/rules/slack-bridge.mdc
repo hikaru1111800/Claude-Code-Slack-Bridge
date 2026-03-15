@@ -1,0 +1,72 @@
+---
+description: Slack Bridge API を Claude Code から使うときのルール
+globs: 
+alwaysApply: true
+---
+
+# Claude Code Slack Bridge の利用
+
+このプロジェクトには **Bridge API**（`http://127.0.0.1:3929`）があり、ローカルで動いている Slack アプリ経由でワークスペースの情報を読んだり、メッセージを送れます。
+
+## いつ使うか
+
+ユーザーが次のようなことを依頼したら、Bridge API を使うか聞くか、使ってよい:
+
+- Slack のチャンネル一覧を見たい
+- 特定チャンネルのメッセージ（履歴）を見たい
+- Slack にメッセージを送りたい（特定チャンネルやスレッド）
+- Slack のユーザー一覧を見たい
+
+**前提:** ユーザーが `npm start` でアプリを起動していること。未起動なら「先に `npm start` で Bridge を起動してください」と伝える。
+
+## API キー
+
+- デフォルト: `claude-code-bridge-secret`
+- プロジェクトの `.env` に `BRIDGE_API_KEY` があればそれを使う（スクリプト経由の場合は自動で読み込まれる）。
+
+## 呼び出し方（推奨）
+
+このリポジトリには **CLI** があるので、まずそれを使う:
+
+```bash
+# チャンネル一覧
+npx tsx scripts/bridge-cli.ts channels
+
+# チャンネル履歴（channel_id は C で始まる ID）
+npx tsx scripts/bridge-cli.ts history <channel_id> [limit]
+
+# メッセージ送信
+npx tsx scripts/bridge-cli.ts post <channel_id> "送りたいテキスト"
+
+# ユーザー一覧
+npx tsx scripts/bridge-cli.ts users
+```
+
+channel_id が分からないときは先に `channels` で一覧を取得する。
+
+## curl で直接叩く場合
+
+- ベースURL: `http://127.0.0.1:3929`
+- ヘッダ: `X-Api-Key: claude-code-bridge-secret`（または .env の BRIDGE_API_KEY）
+
+例:
+
+- チャンネル一覧: `GET /channels`
+- 履歴: `GET /channels/:channelId/history?limit=20`
+- 送信: `POST /chat/post` body `{"channel":"C...","text":"..."}`（スレッドなら `"thread_ts":"..."` も可）
+- ユーザー: `GET /users`
+
+## ローカル Claude Code で Slack に返信する（リレー）
+
+ユーザーが「Slack のメッセージに返信して」「.slack-incoming.json の内容に返答して」などと言った場合:
+
+1. `.slack-incoming.json` を読む（Slack から届いたメッセージとスレッド履歴が入っている）
+2. 返答文を考え、**`.slack-reply.txt` にその内容を書き込む**
+3. リレーサーバー（`npm run relay`）がそのファイルを検知し、Slack に投稿する
+
+リレーを使うには `.env` に `LOCAL_RELAY_URL=http://127.0.0.1:3930/reply` を設定し、別ターミナルで `npm run relay` を起動しておく必要がある。
+
+## エラー時
+
+- 401: API キーが違う、または未指定
+- 接続エラー: Bridge が起動していない → `npm start` を案内する
